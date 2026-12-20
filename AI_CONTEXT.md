@@ -130,6 +130,20 @@ The suggested course workflow is to write a GitHub issue, have an agent implemen
 
 ## 12. Media worker details
 
+## 14. Adaptive streaming player
+
+`POST /video/hls` accepts a multipart video file and optional positive
+`duration_seconds`. Omit it for the full source. Requested durations beyond
+the source are rejected. The worker produces aligned H.264/AAC HLS variants
+using the ladder profiles at 30 fps. The response contains a relative
+`playlist_url` served by `GET /video/hls/{token}/{asset}`.
+
+The Practice 2 workbench loads hls.js from a CDN and provides manual quality
+selection and Auto mode. Native HLS fallback supports automatic playback.
+Streams are held in a bounded in-memory cache for 30 minutes and disappear
+when the API restarts. The player requires network access to the CDN unless
+hls.js is provided locally.
+
 ## 13. Encoding ladder
 
 `POST /video/encoding-ladder` accepts a multipart `file` and returns a ZIP of H.265 MP4 renditions. It composes the existing conversion service with a scaling filter and a target video bitrate. Profiles are defined in `LADDER_PROFILES`.

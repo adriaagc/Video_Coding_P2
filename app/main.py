@@ -42,6 +42,7 @@ from services.image_ops import (
 from services.jpeg import mini_jpeg
 from services.metrics import PSNR
 from services.battle import TargetUnreachableError, run_battle
+from services import hls
 
 app = FastAPI(
     title="Video Coding API",
@@ -208,6 +209,26 @@ def battle(
     return run_battle(file.file.read(), target_bytes)
 
 # P2
+
+@app.post("/video/hls", tags=["P2"], summary="Generate an adaptive HLS stream")
+def create_hls(
+    file: UploadFile = File(..., description="Source video"),
+    duration_seconds: Optional[float] = Query(None, gt=0, allow_inf_nan=False,
+                                            description="Seconds to stream, or the full video if omitted"),
+):
+    """Create a temporary HLS session for the embedded player."""
+    token = hls.create_session(file.file.read(), duration_seconds)
+    return {"playlist_url": f"/video/hls/{token}/master.m3u8", "expires_in_seconds": hls.SESSION_TTL}
+
+
+@app.get("/video/hls/{token}/{asset:path}", tags=["P2"])
+def serve_hls(token: str, asset: str):
+    content = hls.get_asset(token, asset)
+    if content is None:
+        raise HTTPException(status_code=404, detail="Stream or asset not found or expired")
+    media_type = "application/vnd.apple.mpegurl" if asset.endswith(".m3u8") else "video/mp2t"
+    return Response(content=content, media_type=media_type, headers={"Cache-Control": "no-store"})
+
 
 @app.post(
     "/video/encoding-ladder",
