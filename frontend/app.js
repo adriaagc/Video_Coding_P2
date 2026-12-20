@@ -7,7 +7,7 @@ const groups = [
 ];
 const paths = {
   'practice-1':['/color/rgb-to-yuv','/image/resize','/image/chroma','/jpeg/encode','/battle'],
-  'practice-2':['/video/convert','/video/encoding-ladder'],
+  'practice-2':['/video/convert','/video/encoding-ladder','/video/hls'],
   'seminar-2':['/video/big-buck-bunny/resize','/video/chroma-subsampling','/video/macroblocks-motion-vectors','/video/yuv-histogram','/video/gop-explorer','/video/info','/video/tracks','/video/big-buck-bunny/multitrack']
 };
 const icons = {
@@ -21,6 +21,8 @@ const icons = {
 const icon = name => '<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[name]+'</svg>';
 let base = localStorage.getItem('monster-api-base') || 'http://localhost:8000';
 let spec = null, selected = '', file = null, urls = [], requestId = 0;
+let activePlayer = null;
+function disposePlayer(){if(activePlayer){activePlayer.destroy();activePlayer=null;}}
 const objectURL = blob => {const u=URL.createObjectURL(blob); urls.push(u); return u;};
 function clearURLs(){urls.forEach(URL.revokeObjectURL); urls=[];}
 function resolve(s){return s && s.$ref ? resolve(s.$ref.split('/').slice(1).reduce((a,k)=>a?.[k],spec)) : (s || {});}
@@ -51,6 +53,7 @@ async function connect(){
   render();
 }
 function render(){
+  disposePlayer();
   clearURLs(); file=null;
   const route=location.hash.slice(1)||'home';
   const [section,...rest]=route.split('/');
@@ -150,7 +153,11 @@ function formFor(op){
       const type=r.headers.get('content-type')||'';
       out.innerHTML='<section class="result"><div class="eyebrow">Response · 200 OK</div><h2>Result</h2><div class="result-body"></div></section>';
       const dest=out.querySelector('.result-body');
-      if(type.includes('json'))renderJSON(dest,await r.json());
+      if(type.includes('json')){
+        const data=await r.json();
+        if(selected==='/video/hls')await renderPlayer(dest,data.playlist_url);
+        else renderJSON(dest,data);
+      }
       else{
         const blob=await r.blob(), url=objectURL(blob);
         if(type.startsWith('image/')||type.startsWith('video/')){
@@ -164,6 +171,47 @@ function formFor(op){
     }catch(err){out.innerHTML='<div class="banner">'+esc(err.message||'Request failed')+'</div>';}
     finally{button.disabled=false;button.textContent='Run request →';}
   };
+}
+let hlsLoader;
+function loadHls(){
+  if(window.Hls)return Promise.resolve(window.Hls);
+  if(!hlsLoader)hlsLoader=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js';
+    script.onload=()=>resolve(window.Hls);
+    script.onerror=()=>{hlsLoader=null;reject(Error('Could not load the HLS player library.'));};
+    document.head.append(script);
+  });
+  return hlsLoader;
+}
+async function renderPlayer(dest,path){
+  disposePlayer();
+  dest.innerHTML='<video controls playsinline></video><label class="field">Playback quality<select class="quality-select"><option value="-1">Auto</option></select></label><p class="play-status">Loading stream…</p>';
+  const video=dest.querySelector('video'), select=dest.querySelector('select'), status=dest.querySelector('.play-status');
+  const source=base+path;
+  if(video.canPlayType('application/vnd.apple.mpegurl')){
+    // Prefer hls.js when available for manual level control.
+  }
+  try{
+    const Hls=await loadHls();
+    if(!dest.isConnected)return;
+    if(!Hls?.isSupported())throw Error('HLS.js is unsupported in this browser.');
+    const player=new Hls();activePlayer=player;
+    player.loadSource(source);player.attachMedia(video);
+    player.on(Hls.Events.MANIFEST_PARSED,()=>{
+      player.levels.forEach((level,index)=>select.add(new Option(level.height+'p',index)));
+      status.textContent='Ready · Auto';
+    });
+    select.onchange=()=>{player.currentLevel=Number(select.value);};
+    player.on(Hls.Events.LEVEL_SWITCHED,(_,event)=>{
+      status.textContent='Playing at '+(player.levels[event.level]?.height||'?')+'p'+(select.value==='-1'?' · Auto':'');
+    });
+    player.on(Hls.Events.ERROR,(_,event)=>{if(event.fatal)status.textContent='Playback failed. Generate a new stream or check the API connection.';});
+  }catch(error){
+    if(video.canPlayType('application/vnd.apple.mpegurl')){
+      video.src=source;select.disabled=true;status.textContent='Native HLS · automatic quality';
+    }else{status.textContent=error.message;select.disabled=true;}
+  }
 }
 function renderJSON(dest,data){
   const labels={y:'Luma · Y',u:'Chroma · Cb',v:'Chroma · Cr',original_size_bytes:'Original size',encoded_size_bytes:'Encoded size',psnr_db:'PSNR',ssim:'SSIM',target_size_bytes:'Target size',container_format:'Container',duration_seconds:'Duration',size_bytes:'File size',bitrate_bps:'Bitrate',video_codec:'Video codec',audio_codec:'Audio codec',width:'Width',height:'Height',fps:'Frame rate',pixel_format:'Pixel format',profile:'Profile',track_count:'Track count',total_frames:'Frames',total_size_bytes:'Frame data',g:'GOP size',bf:'B-frames'};
