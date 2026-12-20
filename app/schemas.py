@@ -25,6 +25,13 @@ class ChromaMode(str, Enum):
     yuv420 = "4:2:0"
 
 
+class VideoCodec(str, Enum):
+    vp8 = "vp8"
+    vp9 = "vp9"
+    h265 = "h265"
+    av1 = "av1"
+
+
 # FFmpeg scaling algorithms accepted by /image/resize (dropdown in /docs). Using an
 # Enum instead of a free string means users cannot inject arbitrary FFmpeg values.
 class ScaleAlgorithm(str, Enum):

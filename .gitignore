@@ -219,5 +219,23 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# MP4 video
+# Local media and generated archives
 *.mp4
+*.m4v
+*.mov
+*.mkv
+*.avi
+*.webm
+*.mpeg
+*.mpg
+*.ts
+*.m4s
+*.zip
+
+# Generated streaming playlists and benchmark frame logs
+streaming/*.m3u8
+codec-wars/*-vmaf.json
+
+# Local editor and OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>HLS Quality Switching</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+</head>
+<body>
+    <h1>HLS Quality Switching</h1>
+
+    <video id="video" controls width="800"></video>
+
+    <p>
+        Quality:
+        <select id="quality">
+            <option value="-1">Auto</option>
+        </select>
+    </p>
+
+    <p id="status">Loading...</p>
+
+    <script>
+        const video = document.getElementById("video");
+        const quality = document.getElementById("quality");
+        const status = document.getElementById("status");
+
+        if (Hls.isSupported()) {
+            const hls = new Hls();
+            hls.loadSource("master.m3u8");
+            hls.attachMedia(video);
+
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                hls.levels.forEach((level, index) => {
+                    quality.add(new Option(`${level.height}p`, index));
+                });
+            });
+
+            quality.onchange = () => {
+                hls.currentLevel = Number(quality.value);
+            };
+
+            hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+                status.textContent =
+                    `Playing at ${hls.levels[data.level].height}p`;
+            });
+        }
+    </script>
+</body>
+</html>

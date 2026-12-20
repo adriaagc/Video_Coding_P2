@@ -1,9 +1,11 @@
 import json
+import os
 from typing import Optional
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Response, UploadFile, File, Form
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.schemas import (
     BattleOutput,
@@ -13,12 +15,15 @@ from app.schemas import (
     RGBInput,
     ScaleAlgorithm,
     VideoInfoOutput,
+    VideoCodec,
     VideoTracksOutput,
     YUVOutput,
 )
 from services.color_translator import ColorTranslator
 from services.dct import DCT8x8
 from services.image_ops import (
+    create_encoding_ladder,
+    convert_video_with_ffmpeg,
     create_bbb_multitrack_mp4,
     create_yuv_histogram_video,
     FFmpegError,
@@ -54,6 +59,17 @@ app = FastAPI(
             "description": "Service health and general endpoints.",
         },
     ],
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        origin.strip() for origin in os.environ.get(
+            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+        ).split(",") if origin.strip()
+    ],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-FFprobe-Streams"],
 )
 translator = ColorTranslator()
 
@@ -190,6 +206,54 @@ def battle(
     # int() would turn e.g. 0.0005 KB into 0 bytes, so keep at least 1 byte.
     target_bytes = max(1, int(target_size_kb * 1024))
     return run_battle(file.file.read(), target_bytes)
+
+# P2
+
+@app.post(
+    "/video/encoding-ladder",
+    response_class=Response,
+    responses={200: {"description": "ZIP of H.265 MP4 renditions", "content": {
+        "application/zip": {"schema": {"type": "string", "format": "binary"}},
+    }}},
+    tags=["P2"],
+    summary="Generate a four-rendition encoding ladder",
+    description="Upload a video to download a ZIP containing 1080p, 720p, 480p and 360p MP4 renditions.",
+)
+def encoding_ladder(file: UploadFile = File(..., description="Source video")):
+    return Response(
+        content=create_encoding_ladder(file.file.read()),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="encoding-ladder.zip"'},
+    )
+
+
+@app.post(
+    "/video/convert",
+    response_class=Response,
+    responses={200: {"description": "Converted video download", "content": {
+        "video/webm": {"schema": {"type": "string", "format": "binary"}},
+        "video/mp4": {"schema": {"type": "string", "format": "binary"}},
+    }}},
+    tags=["P2"],
+    summary="Convert a video to VP8, VP9, H.265 or AV1",
+    description="Upload a video and select a codec. VP8, VP9 and AV1 return WebM; H.265 returns MP4. Optional bitrate_kbps sets the target average video bitrate. Audio tracks are re-encoded when present.",
+)
+def convert_video(
+    file: UploadFile = File(..., description="Source video to convert"),
+    codec: VideoCodec = Query(..., description="Target video codec"),
+    bitrate_kbps: Optional[int] = Query(
+        None, ge=100, le=100000,
+        description="Target average video bitrate in kbps. Omit to use codec quality defaults.",
+    ),
+):
+    output = convert_video_with_ffmpeg(file.file.read(), codec.value, bitrate_kbps=bitrate_kbps)
+    extension = "mp4" if codec == VideoCodec.h265 else "webm"
+    return Response(
+        content=output,
+        media_type=f"video/{extension}",
+        headers={"Content-Disposition": f'attachment; filename="video-{codec.value}.{extension}"'},
+    )
+
 
 # SEMINAR 2
 

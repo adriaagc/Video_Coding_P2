@@ -85,6 +85,90 @@ def subsample_chroma(yuv: np.ndarray, mode: str) -> np.ndarray:
 
 MEDIA_DIR = Path(os.environ.get("MEDIA_DIR", "/media")) / "jobs"
 
+# Only these encoder settings and validated numeric bitrates reach the worker.
+VIDEO_ENCODINGS = {
+    "vp8": ("libvpx", "webm", ("-crf", "10", "-b:v", "1M", "-deadline", "good", "-cpu-used", "4")),
+    "vp9": ("libvpx-vp9", "webm", ("-crf", "32", "-b:v", "0", "-deadline", "good", "-cpu-used", "4")),
+    "h265": ("libx265", "mp4", ("-crf", "28", "-preset", "fast", "-tag:v", "hvc1", "-x265-params", "pools=1:frame-threads=1")),
+    "av1": ("libaom-av1", "webm", ("-crf", "32", "-b:v", "0", "-cpu-used", "6", "-row-mt", "1")),
+}
+
+
+def convert_video_with_ffmpeg(
+    raw_bytes: bytes, codec: str, timeout: float = 900.0, *,
+    bitrate_kbps: int | None = None, height: int | None = None
+) -> bytes:
+    """Transcode the first video stream and optional audio using the media worker."""
+    if not raw_bytes:
+        raise InvalidImageError("Uploaded file is empty")
+    if codec not in VIDEO_ENCODINGS:
+        raise InvalidImageError("Unknown video codec; expected vp8, vp9, h265 or av1")
+    if bitrate_kbps is not None and (type(bitrate_kbps) is not int or not 100 <= bitrate_kbps <= 100000):
+        raise InvalidImageError("Video bitrate must be an integer from 100 to 100000 kbps")
+    if height is not None and height not in (360, 480, 720, 1080):
+        raise InvalidImageError("Unsupported ladder height")
+    encoder, container, options = VIDEO_ENCODINGS[codec]
+    if bitrate_kbps is not None:
+        # Replace quality mode and any default bitrate with a common ABR target.
+        options = tuple(
+            value for index in range(0, len(options), 2)
+            if options[index] not in {"-crf", "-b:v"}
+            for value in options[index:index + 2]
+        ) + ("-b:v", f"{bitrate_kbps}k")
+    audio_encoder = "aac" if container == "mp4" else "libopus"
+    job = MEDIA_DIR / uuid.uuid4().hex
+    job.mkdir(parents=True)
+    try:
+        (job / "input").write_bytes(raw_bytes)
+        args = [
+            "-i", "input", "-map", "0:v:0", "-map", "0:a?",
+            "-vf", f"scale=-2:{height}:flags=lanczos,setsar=1" if height else "pad=ceil(iw/2)*2:ceil(ih/2)*2", "-pix_fmt", "yuv420p",
+            "-c:v", encoder, "-threads", "2", *options,
+            "-c:a", audio_encoder, "-b:a", "128k",
+        ]
+        if container == "mp4":
+            args.extend(["-movflags", "+faststart"])
+        args.extend(["-f", container, f"output.{container}"])
+        # The worker reads POSIX lines even when the API is developed on Windows.
+        (job / "cmd").write_bytes(("\n".join(args) + "\n").encode("utf-8"))
+        (job / "ready").touch()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if (job / "done").exists():
+                try:
+                    output = (job / f"output.{container}").read_bytes()
+                except OSError as exc:
+                    raise FFmpegError("FFmpeg completed without producing a video") from exc
+                if not output:
+                    raise FFmpegError("FFmpeg produced an empty video")
+                return output
+            if (job / "error").exists():
+                error_file = job / "err"
+                msg = error_file.read_text(errors="replace").strip()[-1000:] if error_file.exists() else "unknown error"
+                if any(marker in msg.lower() for marker in ("unknown encoder", "error initializing output stream", "no space left")):
+                    raise FFmpegError(f"FFmpeg could not encode the video: {msg}")
+                raise InvalidImageError(f"FFmpeg could not convert this video: {msg}")
+            time.sleep(0.1)
+        raise FFmpegError("ffmpeg container did not answer in time")
+    finally:
+        shutil.rmtree(job, ignore_errors=True)
+
+
+LADDER_PROFILES = ((1080, 5000), (720, 2800), (480, 1400), (360, 800))
+
+
+def create_encoding_ladder(raw_bytes: bytes) -> bytes:
+    """Package H.265 renditions in a ZIP using the existing conversion worker."""
+    import io
+    import zipfile
+
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
+        for height, bitrate in LADDER_PROFILES:
+            video = convert_video_with_ffmpeg(raw_bytes, "h265", bitrate_kbps=bitrate, height=height)
+            output.writestr(f"{height}p.mp4", video)
+    return archive.getvalue()
+
 
 def resize_with_ffmpeg(
     raw_bytes: bytes,

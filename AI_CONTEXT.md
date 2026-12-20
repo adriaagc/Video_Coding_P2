@@ -1,4 +1,4 @@
-# AI_CONTEXT.md — Video Coding API (`Video_Coding_S2`)
+# AI_CONTEXT.md — Video Coding API (P2)
 
 ## 1. Project Overview
 A containerized FastAPI service for image and video coding experiments (migrated from Seminar 1 into a modular architecture). It exposes Practice 1 image coding endpoints and Seminar 2 video exercises, including Big Buck Bunny resizing, selectable video chroma subsampling with MP4 download (`4:4:4`, `4:2:2`, `4:2:0`), ffprobe-based video metadata inspection, and a 20-second Big Buck Bunny MP4 with AAC, MP3, and AC3 audio tracks. Practice 1 also includes BT.601 RGB-to-YUV conversion, image chroma subsampling, a custom mini-JPEG pipeline (8x8 DCT, quantization, zigzag, RLE, Huffman coding, PSNR), and a JPEG vs. JPEG2000 rate-distortion battle (PSNR & SSIM).
@@ -121,3 +121,34 @@ Instead, `services/image_ops.py` (`resize_with_ffmpeg`, `resize_video_with_ffmpe
 ## 10. Local Docker Notes (Windows)
 
 - `ffmpeg-container/worker.sh` must use LF line endings. CRLF endings caused Alpine `/bin/sh` parse errors (`: not found` and `unexpected word`), leaving the ffmpeg service unhealthy. In VS Code, change the file's line ending indicator from CRLF to LF and save.
+
+## 11. P2 direction and agent workflow
+
+P2 aims to extend the existing API with video upload, codec conversion (VP8, VP9, H.265 and AV1), an encoding ladder from 1080p to 360p, HLS/DASH packaging and adaptive playback. The course slide also calls for codec comparisons and a final demonstration video. These are goals for later exercises. Check each exercise's specification before choosing defaults or implementing a feature.
+
+The suggested course workflow is to write a GitHub issue, have an agent implement it, request an AI review and decide yourself whether to merge. Record test evidence and any limitations. The repository instructions for agents are in `AGENTS.md`.
+
+## 12. Media worker details
+
+## 13. Encoding ladder
+
+`POST /video/encoding-ladder` accepts a multipart `file` and returns a ZIP of H.265 MP4 renditions. It composes the existing conversion service with a scaling filter and a target video bitrate. Profiles are defined in `LADDER_PROFILES`.
+
+| Height | Target video bitrate | Rationale |
+|---|---:|---|
+| 1080p | 5,000 kbps | High-detail playback on fast connections |
+| 720p | 2,800 kbps | HD playback with lower bandwidth demand |
+| 480p | 1,400 kbps | Moderate bandwidth and smaller screens |
+| 360p | 800 kbps | Lower bandwidth and mobile fallback |
+
+These are starting targets. Content complexity and device support affect the best settings. The scaler preserves aspect ratio and may upscale low-resolution sources, including BBB. Upscaling does not add detail. Renditions are generated sequentially and returned in memory. H.265 was selected for this ladder to reuse the existing MP4 encoder. HLS/DASH packaging is a separate step.
+
+P2 exposes `POST /video/convert?codec=vp8|vp9|h265|av1` with a multipart `file` upload. VP8, VP9 and AV1 return WebM with Opus audio when present. H.265 returns MP4 with AAC audio. The shared worker requires the corresponding FFmpeg encoders.
+
+The optional `bitrate_kbps` query parameter accepts integers from 100 to 100000. For example, `POST /video/convert?codec=av1&bitrate_kbps=1000` targets 1000 kbps for video. When omitted, the codec-specific quality settings remain in effect. Audio is encoded separately at 128 kbps per track. The video bitrate is a target, not a guarantee of identical output size or exact bitrate.
+
+For Codec Wars, use the same source, target bitrate, resolution and frame rate for each codec. Record elapsed time and file size, and use ffprobe to check actual video bitrate. Compute VMAF against the aligned source using an FFmpeg build with the `libvmaf` filter. Check the filter list in the container before attempting VMAF.
+
+Jobs use `/media/jobs/<uuid>/`. For ffprobe frame metadata, the API writes both `probe` and `frames` markers before `ready`. The worker then selects the first video stream and returns frame type and packet size in `output.json`. The normal probe mode returns format and stream metadata. See `services/image_ops.py` and `ffmpeg-container/worker.sh` for the current protocol.
+
+Local tests can run without Docker when their dependencies are installed. For worker integration, use the Docker Compose commands in section 5. A passing test with mocked worker calls does not verify actual encoding.

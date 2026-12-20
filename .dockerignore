@@ -17,3 +17,12 @@ htmlcov
 README.md
 docker-compose.yml
 ffmpeg-container
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.zip
+*.ts
+*.m4s
+codec-wars
+streaming

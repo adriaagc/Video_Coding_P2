@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monster API · Media Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="metrics.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#home"><span class="brand-mark">M</span><span>Monster <small>API WORKBENCH</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav id="nav" aria-label="Workspace"></nav>
+      <div class="sidebar-bottom">
+        <div class="nav-label">CONNECTION</div>
+        <button id="settings" class="connection"><span id="dot" class="dot"></span><span><b>Backend server</b><small id="server-label">localhost:8000</small></span><span class="gear">⚙</span></button>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar"><span>WORKBENCH <i>/</i> <b id="crumb">Overview</b></span><span id="status" class="status">Connecting</span></header>
+      <div id="content" class="content"></div>
+    </main>
+  </div>
+  <dialog id="config">
+    <form id="config-form">
+      <h2>Backend connection</h2>
+      <p>Enter the base URL of your FastAPI server.</p>
+      <label for="base-url">API base URL</label>
+      <input id="base-url" type="url" required placeholder="http://localhost:8000">
+      <div class="actions"><button type="button" id="cancel" class="secondary">Cancel</button><button class="primary">Save connection</button></div>
+    </form>
+  </dialog>
+  <script src="app.js"></script>
+</body>
+</html>
