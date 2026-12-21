@@ -1,0 +1,14 @@
+# Project Overview:
+Throughout the four practices/seminars, we developed a video and image compression platform, starting with the fundamentals of compression and progressively building a complete application using Python, FFmpeg, Docker and AI coding agents.
+
+## 1. Image Compression and Coding Fundamentals
+In the first seminar, we explored the fundamentals of image processing and compression. We implemented RGB-to-YUV colour conversion, image resizing, chroma subsampling, the Discrete Cosine Transform (DCT), quantization, ZigZag scanning and Run-Length Encoding (RLE). We also studied the Discrete Wavelet Transform (DWT), comparing JPEG with JPEG2000. One of the main lessons was understanding how compression reduces file size by removing information that is less perceptually relevant as its the case of chroma subsampling. We also learned how quantization removes high-frequency details and how PSNR and SSIM can be used to evaluate compression quality.
+
+## 2. Video Processing and FFmpeg
+In the second practice, we moved from image to video coding using FFmpeg. We implemented video resizing, chroma subsampling and metadata extraction using FFprobe. We also worked with different audio codecs and learned how to combine multiple audio tracks into a single MP4 container. An important lesson was understanding how video compression parameters affect resolution, bitrate, file size and visual quality. We also learned that FFmpeg is a powerful tool for automating media-processing operations.
+
+## 3. Docker and API Development
+In the third practice, we transformed our previous implementations into a functional media-processing API using FastAPI and Docker. We created endpoints for image conversion, resizing, chroma subsampling, JPEG encoding and JPEG versus JPEG2000 comparisons. We also learned how to organize a software project into separate modules, distinguishing between the API layer, processing services and tests. We additionally created a separate FFmpeg worker container, communicating with the API through a shared volume. This introduced us to containerization, Docker Compose, automated testing and continuous integration with GitHub Actions.
+
+## 4. Video Compression, AI Coding and the Monster API
+In the final practice, we expanded our application into a complete video transcoding platform. We implemented codec conversion for VP8, VP9, H.265 and AV1, comparing their encoding times, file sizes and visual quality using VMAF. Our results showed a trade-off between encoding speed and quality. We also developed an encoding ladder with four resolutions (1080p, 720p, 480p and 360p), preparing videos for adaptive streaming using HLS. Finally, we created a graphical interface to interact with the API. To generate all this code we learned to use a Codex AI agent, integrate it in our framework and experiment with the importance of contextualizing the agent as much as possible with .md files for better performance.
